@@ -171,15 +171,22 @@
     }
     later(ms, fn, now) { this.delayed.push({ at: now + ms, fn }); }
 
-    setLean(r, deg) { const ring = this.rings[r]; if (!ring) return; ring.dragging = true; ring.leanTarget = deg; }
-    releaseLean(r, now) { const ring = this.rings[r]; if (!ring) return; ring.dragging = false; ring.leanFrom = ring.lean; ring.leanT0 = now; }
+    /** direct = follow the finger 1:1 (dial control) instead of a smoothed rubber-band lean */
+    setLean(r, deg, direct) { const ring = this.rings[r]; if (!ring) return; ring.dragging = true; ring.direct = !!direct; ring.leanTarget = deg; if (direct) ring.lean = deg; }
+    releaseLean(r, now) { const ring = this.rings[r]; if (!ring) return; ring.dragging = false; ring.direct = false; ring.leanFrom = ring.lean; ring.leanT0 = now; }
 
-    play(res, now) {
+    /** opts.instant: the finger already shows the turn (dial drag), so commit the notch without a tween */
+    play(res, now, opts) {
       const S = this.S, R = this.R;
       const ring = this.rings[res.ring];
-      ring.from = this.baseAngle(ring, now);
-      ring.to = res.offsets[res.ring] * 45;
-      ring.t0 = now;
+      if (opts && opts.instant) {
+        ring.from = ring.to = res.offsets[res.ring] * 45;
+        ring.t0 = -1e9;
+      } else {
+        ring.from = this.baseAngle(ring, now);
+        ring.to = res.offsets[res.ring] * 45;
+        ring.t0 = now;
+      }
       ring.jiggleT0 = now;
       // sparks at the chrome tooth (12 o'clock)
       const b = this.bands[res.ring];
@@ -346,7 +353,8 @@
         if (now >= this.delayed[i].at) { const d = this.delayed[i]; this.delayed.splice(i, 1); d.fn(now); }
       }
       this.rings.forEach((ring, r) => {
-        if (ring.dragging) ring.lean += (ring.leanTarget - ring.lean) * Math.min(1, dt * T.leanFollow);
+        if (ring.dragging && ring.direct) ring.lean = ring.leanTarget;
+        else if (ring.dragging) ring.lean += (ring.leanTarget - ring.lean) * Math.min(1, dt * T.leanFollow);
         else ring.lean = ring.leanFrom * (1 - E.outQuad(clamp01((now - ring.leanT0) / T.leanBackMs)));
         ring.tremble = warn ? this.fx.range(-0.5, 0.5) : 0;
         if (this.mode === 'attract') ring.attract += dt * (r % 2 ? -1 : 1) * (6 + r * 3);

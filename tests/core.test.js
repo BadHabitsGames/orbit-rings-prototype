@@ -157,6 +157,50 @@ test('flick: short quick gesture fires 1 step; slow one does not', () => {
   g.begin(0, -95, 0, layout, 20); g.move(9, -95); eq(g.end(9, -95, 100).steps.join(), '1');
   g.begin(0, -95, 0, layout, 20); g.move(9, -95); eq(g.end(9, -95, 400).steps.length, 0);
 });
+test('swipe ratchet: reversing direction is not blocked by the 3-step cap', () => {
+  const g = new Swipe.GestureTracker();
+  const arc = deg => [Math.sin(deg * Math.PI / 180) * 95, -Math.cos(deg * Math.PI / 180) * 95];
+  g.begin(...arc(0), 0, layout, 20);
+  let cw = 0, ccw = 0;
+  for (let a = 2; a <= 90; a += 2) cw += g.move(...arc(a)).steps.length;      // follows the ring, hits the cap
+  for (let a = 88; a >= 50; a -= 2) ccw += g.move(...arc(a)).steps.length;    // reverse
+  eq(cw, 3); ok(ccw >= 2, 'reverse steps after cap: ' + ccw);
+});
+
+// dial: finger circling at radius 150 (outer ring tolerance zone), angle in degrees clockwise from 12
+const at = deg => [Math.sin(deg * Math.PI / 180) * 150, -Math.cos(deg * Math.PI / 180) * 150];
+function dialSweep(d, from, to, stepDeg) {
+  const out = []; const s = Math.sign(to - from) * (stepDeg || 5);
+  for (let a = from + s; s > 0 ? a <= to : a >= to; a += s) out.push(...d.move(...at(a)).steps);
+  return out;
+}
+test('dial: full turn = 8 notches clockwise, unlimited, residual follows the finger', () => {
+  const d = new Swipe.DialTracker();
+  eq(d.begin(...at(0), 0, layout), 3);
+  const steps = dialSweep(d, 0, 360);
+  eq(steps.length, 8); ok(steps.every(s => s === 1));
+  eq(Math.round(d.residual()), 0);
+  eq(dialSweep(d, 360, 1080).length, 16, 'keeps going: two more full turns');
+});
+test('dial: notch commits at the half-way point; reversing works mid-gesture', () => {
+  const d = new Swipe.DialTracker();
+  d.begin(...at(0), 0, layout);
+  eq(dialSweep(d, 0, 20, 1).length, 0, 'under 22.5° nothing commits');
+  eq(dialSweep(d, 20, 25, 1).join(), '1', 'past 22.5° one notch');
+  eq(Math.round(d.residual()), -20, 'ring leans back toward the finger');
+  eq(dialSweep(d, 25, -70, 5).join(), '-1,-1,-1', 'reverse: 25° → -70° crosses 3 half-way points');
+});
+test('dial: centre dead zone ignored; quick small flick fires one notch; dropped notch re-fires', () => {
+  const d = new Swipe.DialTracker();
+  d.begin(...at(0), 0, layout);
+  eq(d.move(1, 1).steps.length, 0, 'near centre ignored');
+  d.move(...at(10));
+  eq(d.end(...at(10), 100).steps.join(), '1', 'flick');
+  d.begin(...at(0), 0, layout);
+  const s = dialSweep(d, 0, 30, 1); eq(s.join(), '1');
+  d.unfire(1);
+  eq(d.move(...at(31)).steps.join(), '1', 're-fires after a drop');
+});
 
 console.log('Loss mechanics (branch experiment/jelly-loss)');
 test('start clogs: placed at run start, never match, dissolve next to a cleared wedge', () => {

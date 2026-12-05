@@ -48,6 +48,7 @@
       this.ax = x; this.ay = y; // accumulator anchor
       this.sd = stepDistance;
       this.steps = 0;
+      this.lastDir = 0;
       return ring;
     }
 
@@ -59,11 +60,16 @@
       const { tang, rad } = decompose(this.ax, this.ay, this.cx, this.cy, x - this.ax, y - this.ay);
       const inCone = Math.abs(tang) >= Math.abs(rad);
       if (!inCone) return out; // dead zone
+      // reversing direction starts a fresh ratchet (the cap only limits runs in one direction)
+      if (this.lastDir && tang && Math.sign(tang) !== this.lastDir) { this.steps = 0; this.lastDir = 0; }
+      // capped and still pushing the same way: drag the anchor along so a reversal responds immediately
+      if (this.steps >= o.maxSteps && Math.sign(tang) === this.lastDir) { this.ax = x; this.ay = y; out.lean = this.lastDir * o.maxLeanDeg * 0.35; return out; }
       if (Math.abs(tang) >= this.sd && this.steps < o.maxSteps) {
         const n = Math.min(Math.floor(Math.abs(tang) / this.sd), o.maxSteps - this.steps);
         const dir = Math.sign(tang);
         for (let i = 0; i < n; i++) out.steps.push(dir);
         this.steps += n;
+        this.lastDir = dir;
         this.ax = x; this.ay = y; // accumulator resets
         return out;
       }
@@ -88,7 +94,61 @@
     cancel() { this.active = false; }
   }
 
-  const Swipe = { pickRing, decompose, GestureTracker };
+  /** finger angle around the centre, degrees clockwise from 12 o'clock */
+  const angleAt = (x, y, cx, cy) => Math.atan2(x - cx, -(y - cy)) * 180 / Math.PI;
+  const wrap180 = d => ((d + 180) % 360 + 360) % 360 - 180;
+
+  /**
+   * Rotary-dial control: press a ring to grab it, then circle the finger around the centre (anywhere on screen).
+   * The ring follows the finger 1:1; a notch commits each time the finger passes halfway to the next notch,
+   * so release always snaps to the nearest notch. No step cap.
+   */
+  class DialTracker {
+    constructor(opts) {
+      this.opts = Object.assign({ notchDeg: 45, flickMs: 180, flickDeg: 8, deadFrac: 0.5 }, opts);
+      this.active = false;
+    }
+    begin(x, y, t, layout) {
+      const ring = pickRing(x, y, layout);
+      this.active = ring >= 0;
+      if (!this.active) return -1;
+      this.ring = ring; this.t0 = t;
+      this.cx = layout.cx; this.cy = layout.cy;
+      this.dead = layout.coreR * this.opts.deadFrac; // angle is unstable right at the centre
+      this.prev = angleAt(x, y, this.cx, this.cy);
+      this.acc = 0;     // total finger rotation (degrees, unwrapped)
+      this.fired = 0;   // net notches requested
+      return ring;
+    }
+    /** degrees the ring should visually lean past its committed notch */
+    residual() { return this.acc - this.fired * this.opts.notchDeg; }
+    move(x, y) {
+      const out = { steps: [] };
+      if (!this.active) return out;
+      if (Math.hypot(x - this.cx, y - this.cy) < this.dead) return out;
+      const a = angleAt(x, y, this.cx, this.cy);
+      this.acc += wrap180(a - this.prev);
+      this.prev = a;
+      const half = this.opts.notchDeg / 2;
+      while (this.residual() >= half) { out.steps.push(1); this.fired++; }
+      while (this.residual() <= -half) { out.steps.push(-1); this.fired--; }
+      return out;
+    }
+    /** a requested notch was dropped (input buffer full): the finger will re-fire it on the next move */
+    unfire(dir) { this.fired -= dir; }
+    end(x, y, t) {
+      const out = { steps: [] };
+      if (!this.active) return out;
+      this.move(x, y).steps.forEach(d => out.steps.push(d));
+      this.active = false;
+      const o = this.opts;
+      if (this.fired === 0 && !out.steps.length && t - this.t0 < o.flickMs && Math.abs(this.acc) >= o.flickDeg) out.steps.push(Math.sign(this.acc));
+      return out;
+    }
+    cancel() { this.active = false; }
+  }
+
+  const Swipe = { pickRing, decompose, GestureTracker, DialTracker, angleAt };
   if (typeof module !== 'undefined' && module.exports) module.exports = Swipe;
   else root.ORSwipe = Swipe;
 })(typeof window !== 'undefined' ? window : globalThis);

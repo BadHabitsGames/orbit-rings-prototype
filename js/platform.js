@@ -18,7 +18,7 @@
   const KEY = 'orbitRings.proto.jelly.v1';
   const DEFAULTS = {
     best: 0, firstRunDone: false, gamesPlayed: 0, lastSeed: 0,
-    settings: { sound: true, haptics: true, boldShapes: false, idleHint: true, zen: false, multiStep: true, fifthColour: true, clogs: true, tide: true, economy: true },
+    settings: { sound: true, haptics: true, boldShapes: false, idleHint: true, zen: false, multiStep: true, fifthColour: true, clogs: true, tide: true, economy: true, dial: true },
   };
   const Save = {
     data: null,

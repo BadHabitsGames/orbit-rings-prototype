@@ -25,7 +25,8 @@ A browser prototype of `../orbit_rings_gdd.md` (MVP scope). It has no dependenci
 ## Controls
 | Input | Action |
 |---|---|
-| Swipe along a ring | Rotates it 1 notch. Dragging further ratchets up to 3 notches; a quick flick counts as 1 |
+| **Dial (default on this branch)**: press a ring, circle your finger | The ring follows the finger 1:1 with no limit, anywhere on screen. A notch commits each time you pass halfway to the next one. Release snaps to the nearest notch. A quick small flick = 1 notch |
+| Swipe mode (Settings → Controls, dial off) | GDD ratchet: up to 3 notches per swipe in one direction. Reversing starts a fresh count |
 | Keyboard `1`–`4` / `↑` `↓` | Selects a ring (1 = innermost) |
 | `←` `→` | Rotates the selected ring CCW / CW |
 | `H` hint · `P`/`Esc` pause · `R` restart · `D` debug overlay | |

@@ -24,6 +24,7 @@
   const sfx = new window.ORSfx();
   const fxRng = new Core.Rng(0xF00D);
   const gesture = new Swipe.GestureTracker({});
+  const dial = new Swipe.DialTracker({});
   const applyFeel = () => {
     gesture.opts.maxSteps = S.multiStep ? tuning.feel.maxSteps : 1;
     gesture.opts.maxLeanDeg = tuning.feel.maxLeanDeg;
@@ -145,23 +146,26 @@
   }
 
   // ------------------------------------------------ steps
+  /** returns 'applied' | 'buffered' | 'dropped' */
   function requestStep(r, d) {
-    if (state !== 'playing' || !session) return;
+    if (state !== 'playing' || !session) return 'dropped';
     lastInput = now();
     if (hintShown || view.hint) { hintShown = false; view.showHint(null); }
     if (now() < lockUntil || buffer.length) {
-      if (buffer.length < BUFFER_MAX) buffer.push([r, d]); // extra steps dropped
-      return;
+      if (buffer.length < BUFFER_MAX) { buffer.push([r, d]); return 'buffered'; }
+      return 'dropped'; // extra steps dropped
     }
     applyStep(r, d);
+    return 'applied';
   }
 
   function applyStep(r, d) {
     const t = now();
     const res = session.applyStep(r, d);
     if (!res) return;
-    view.play(res, t);
+    view.play(res, t, { instant: dialing && r === activeRing });
     feedback(res);
+    if (dialing && r === activeRing) refreshDialLean();
     if (res.matched.length) lockUntil = t + LOCK_MS;
     const bad = view.checkConsistency(session.board);
     if (bad) { desyncs++; console.error('[OrbitRings] view/model desync', bad, 'cells at step', res.step); }
@@ -200,23 +204,43 @@
 
   // ------------------------------------------------ input: pointer
   function pos(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  // Two control schemes: 'dial' (grab a ring, circle the finger, ring follows 1:1, unlimited) and the GDD swipe ratchet.
+  let dialing = false;
+  /** dial lean = finger angle past the committed notch, plus notches still waiting in the input buffer */
+  function refreshDialLean() {
+    if (!dialing || activeRing < 0) return;
+    const pending = buffer.reduce((sum, [r, d]) => sum + (r === activeRing ? d : 0), 0);
+    view.setLean(activeRing, dial.residual() + 45 * pending, true);
+  }
+  function sendDialSteps(steps) {
+    for (const d of steps) if (requestStep(activeRing, d) === 'dropped' && state === 'playing') dial.unfire(d);
+  }
   function cancelGesture() {
     if (activeRing >= 0) view.releaseLean(activeRing, now());
-    gesture.cancel(); pointerId = null; activeRing = -1;
+    gesture.cancel(); dial.cancel(); pointerId = null; activeRing = -1; dialing = false;
   }
   canvas.addEventListener('pointerdown', e => {
     sfx.ensure();
     if (state !== 'playing' || pointerId !== null) return;
     const p = pos(e);
-    const ring = gesture.begin(p.x, p.y, now(), view.inputLayout, view.W * tuning.feel.stepFrac);
+    const useDial = S.dial;
+    const ring = useDial
+      ? dial.begin(p.x, p.y, now(), view.inputLayout)
+      : gesture.begin(p.x, p.y, now(), view.inputLayout, view.W * tuning.feel.stepFrac);
     if (ring < 0) return;
-    pointerId = e.pointerId; activeRing = ring; kbRing = -1;
-    canvas.setPointerCapture(e.pointerId);
+    pointerId = e.pointerId; activeRing = ring; kbRing = -1; dialing = useDial;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* synthetic or already-released pointer */ }
     lastInput = now();
+    if (dialing) { view.setLean(ring, 0, true); Haptics.light(); }
   });
   canvas.addEventListener('pointermove', e => {
     if (e.pointerId !== pointerId || state !== 'playing') return;
     const p = pos(e);
+    if (dialing) {
+      sendDialSteps(dial.move(p.x, p.y).steps);
+      refreshDialLean();
+      return;
+    }
     const res = gesture.move(p.x, p.y);
     for (const d of res.steps) requestStep(activeRing, d);
     view.setLean(activeRing, res.lean);
@@ -224,9 +248,16 @@
   const endPointer = e => {
     if (e.pointerId !== pointerId) return;
     const p = pos(e);
-    const res = gesture.end(p.x, p.y, now());
-    if (state === 'playing') for (const d of res.steps) requestStep(activeRing, d);
-    view.releaseLean(activeRing, now());
+    const ring = activeRing;
+    if (dialing) {
+      const res = dial.end(p.x, p.y, now());
+      dialing = false; // release: remaining notches tween normally, lean springs back to the nearest notch
+      if (state === 'playing') for (const d of res.steps) requestStep(ring, d);
+    } else {
+      const res = gesture.end(p.x, p.y, now());
+      if (state === 'playing') for (const d of res.steps) requestStep(ring, d);
+    }
+    view.releaseLean(ring, now());
     pointerId = null; activeRing = -1;
   };
   canvas.addEventListener('pointerup', endPointer);
@@ -272,11 +303,14 @@
   $('btnSettingsBack').addEventListener('click', () => showScreen(settingsBack));
 
   const SETTINGS = [
+    'Controls',
+    ['dial', 'Dial: grab a ring and circle your finger (off = swipe ratchet)'],
+    'General',
     ['sound', 'Sound'], ['haptics', 'Haptics (Android)'], ['boldShapes', 'Bold shapes'], ['idleHint', 'Idle hint after 6 s'],
     'Loss mechanics (next run)',
     ['clogs', 'Start clogs'], ['tide', 'Rising tide'], ['economy', 'Escalating economy'],
     'Prototype options',
-    ['zen', 'Zen mode (no game over)'], ['multiStep', 'Multi-step drag'], ['fifthColour', '5th colour at Tier 4'],
+    ['zen', 'Zen mode (no game over)'], ['multiStep', 'Multi-step swipe (swipe mode)'], ['fifthColour', '5th colour at Tier 4'],
   ];
   function buildSettings() {
     const list = $('settingsList');
@@ -373,7 +407,7 @@
     fps += ((dt > 0 ? 1 / dt : 60) - fps) * 0.05;
     if (state === 'playing' && session) {
       // buffered steps apply one per frame after the lock window
-      if (buffer.length && t >= lockUntil) { const [r, d] = buffer.shift(); applyStep(r, d); }
+      if (buffer.length && t >= lockUntil) { const [r, d] = buffer.shift(); applyStep(r, d); refreshDialLean(); }
       // idle hint
       if (S.idleHint && !hintShown && !debugHints && t - lastInput > IDLE_HINT_MS && pointerId === null) {
         showFirstHint(); hintShown = true;
@@ -385,12 +419,15 @@
         if (warnPulses < 3 && t - lastWarnPulse > 1600) { Haptics.light(); warnPulses++; lastWarnPulse = t; }
       } else { sfx.setHum(0); warnPulses = 0; }
     }
-    view.selectedRing = kbRing;
+    view.selectedRing = dialing ? activeRing : kbRing;
     view.update(t, dt);
     view.draw(t);
     refreshDebug(t);
     requestAnimationFrame(frame);
   }
+
+  // console / automated-test access
+  window.ORDebug = { view, get session() { return session; }, get state() { return state; }, get desyncs() { return desyncs; }, startRun, get buffer() { return buffer; } };
 
   // ------------------------------------------------ boot
   view.resize();
