@@ -86,6 +86,17 @@
     pop(ring) { const f = 520 * semis(ring * 3); this.tone(f, { d: 0.07, gain: 0.06, to: f * 1.7 }); }
     whoosh() { this.noise({ a: 0.08, d: 0.35, gain: 0.2, freq: 350, to: 3200, q: 1.4 }); }
     arpeggio() { [0, 4, 7, 12, 16, 19, 24].forEach((s, i) => this.tone(523.25 * semis(s), { type: 'triangle', at: i * 0.07, d: 0.3, gain: 0.08 })); }
+    /** rising tide push: low squelchy thump + bubble */
+    tide() {
+      this.tone(160, { d: 0.25, gain: 0.25, to: 60 });
+      this.noise({ a: 0.01, d: 0.22, gain: 0.15, type: 'lowpass', freq: 900, to: 200, q: 2 });
+      this.tone(300, { at: 0.06, d: 0.12, gain: 0.06, to: 620 });
+    }
+    /** clog dissolving: soft squelch */
+    dissolve() {
+      this.noise({ d: 0.14, gain: 0.14, freq: 700, to: 2200, q: 3 });
+      this.tone(380, { d: 0.1, gain: 0.05, to: 760 });
+    }
     gameOver() {
       this.tone(520, { type: 'sawtooth', d: 1.2, gain: 0.08, to: 40 });
       this.tone(70, { at: 0.05, d: 1.1, gain: 0.35, to: 28 });

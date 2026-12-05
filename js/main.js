@@ -13,18 +13,29 @@
   const data = Save.load();
   const S = data.settings;
   let tuning = Core.cloneTuning(data.tuning || Core.DEFAULT_TUNING);
-  const syncTuning = () => { tuning.zen = S.zen; tuning.fifthColour = S.fifthColour; };
+  const syncTuning = () => {
+    tuning.zen = S.zen; tuning.fifthColour = S.fifthColour;
+    tuning.clogs.enabled = S.clogs; tuning.tide.enabled = S.tide; tuning.economy.enabled = S.economy;
+  };
   syncTuning();
 
   const canvas = $('game');
   const view = new View.BoardView(canvas);
   const sfx = new window.ORSfx();
   const fxRng = new Core.Rng(0xF00D);
-  const gesture = new Swipe.GestureTracker({ maxSteps: S.multiStep ? 3 : 1 });
+  const gesture = new Swipe.GestureTracker({});
+  const applyFeel = () => {
+    gesture.opts.maxSteps = S.multiStep ? tuning.feel.maxSteps : 1;
+    gesture.opts.maxLeanDeg = tuning.feel.maxLeanDeg;
+    view.applyFeel(tuning.feel);
+  };
+  applyFeel();
   sfx.enabled = S.sound;
   Haptics.enabled = S.haptics;
   view.boldShapes = S.boldShapes;
   view.onPop = r => sfx.pop(r);
+  view.onPush = () => { sfx.tide(); Haptics.medium(); };
+  view.onDissolve = () => sfx.dissolve();
 
   const LOCK_MS = 120, BUFFER_MAX = 2, IDLE_HINT_MS = 6000;
   let state = 'attract';
@@ -78,6 +89,9 @@
     view.build(session.board, 'playing');
     view.comboWindow = tuning.comboWindow;
     view.pTarget = view.pDisplay = session.P;
+    view.tideLeft = session.tideOn() ? session.tideLeft : 0;
+    view.tideEvery = session.tideOn() ? session.tideEvery() : 0;
+    applyFeel();
     view.fingerHint = !data.firstRunDone;
     state = 'playing';
     lockUntil = 0; buffer = []; lastInput = now(); hintShown = false; desyncs = 0; warnPulses = 0;
@@ -194,7 +208,7 @@
     sfx.ensure();
     if (state !== 'playing' || pointerId !== null) return;
     const p = pos(e);
-    const ring = gesture.begin(p.x, p.y, now(), view.inputLayout, view.W * 0.07);
+    const ring = gesture.begin(p.x, p.y, now(), view.inputLayout, view.W * tuning.feel.stepFrac);
     if (ring < 0) return;
     pointerId = e.pointerId; activeRing = ring; kbRing = -1;
     canvas.setPointerCapture(e.pointerId);
@@ -259,8 +273,10 @@
 
   const SETTINGS = [
     ['sound', 'Sound'], ['haptics', 'Haptics (Android)'], ['boldShapes', 'Bold shapes'], ['idleHint', 'Idle hint after 6 s'],
+    'Loss mechanics (next run)',
+    ['clogs', 'Start clogs'], ['tide', 'Rising tide'], ['economy', 'Escalating economy'],
     'Prototype options',
-    ['zen', 'Zen mode (no game over)'], ['multiStep', 'Multi-step drag (up to 3)'], ['fifthColour', '5th colour at Tier 4'],
+    ['zen', 'Zen mode (no game over)'], ['multiStep', 'Multi-step drag'], ['fifthColour', '5th colour at Tier 4'],
   ];
   function buildSettings() {
     const list = $('settingsList');
@@ -280,8 +296,8 @@
     if (key === 'sound') sfx.setEnabled(S.sound);
     if (key === 'haptics') { Haptics.enabled = S.haptics; Haptics.light(); }
     if (key === 'boldShapes') view.setBoldShapes(S.boldShapes);
-    if (key === 'multiStep') gesture.opts.maxSteps = S.multiStep ? 3 : 1;
-    if (key === 'zen' || key === 'fifthColour') syncTuning();
+    if (key === 'multiStep') applyFeel();
+    if (['zen', 'fifthColour', 'clogs', 'tide', 'economy'].includes(key)) syncTuning();
   }
   function openSettings(back) { settingsBack = back; buildSettings(); showScreen('screenSettings'); }
 
@@ -312,30 +328,20 @@
   $('btnDbgApply').addEventListener('click', () => {
     try {
       const t = JSON.parse($('tuningJson').value);
-      tuning = t; data.tuning = t; Save.save(); syncTuning();
+      tuning = Core.cloneTuning(t); data.tuning = t; Save.save(); syncTuning(); applyFeel();
       toast('Tuning applied'); startRun();
     } catch (err) { alert('Invalid JSON: ' + err.message); }
   });
   $('btnDbgReset').addEventListener('click', () => {
-    tuning = Core.cloneTuning(); delete data.tuning; Save.save(); syncTuning();
+    tuning = Core.cloneTuning(); delete data.tuning; Save.save(); syncTuning(); applyFeel();
     $('tuningJson').value = JSON.stringify(tuning, null, 1); toast('Tuning reset');
   });
   $('btnDbgBot').addEventListener('click', () => {
     $('botOut').textContent = 'running...';
     setTimeout(() => {
-      const runs = 200, t = Core.cloneTuning(tuning); t.zen = false;
-      let steps = 0, score = 0, tiers = [0, 0, 0, 0, 0], maxTier = 0, matchSteps = 0;
-      for (let i = 0; i < runs; i++) {
-        const s = new Core.GameSession(5000 + i, t), rng = new Core.Rng(i + 1);
-        while (!s.gameOver && s.step < 5000) {
-          const res = s.applyStep(rng.int(s.R), rng.int(2) ? 1 : -1);
-          if (res.matched.length) matchSteps++;
-          tiers[s.tier.index]++;
-        }
-        steps += s.step; score += s.score; maxTier = Math.max(maxTier, s.tier.number);
-      }
-      $('botOut').textContent = `random bot, ${runs} runs: avg ${(steps / runs).toFixed(0)} steps, avg score ${(score / runs).toFixed(0)}, ` +
-        `match rate ${(100 * matchSteps / steps).toFixed(1)}%, max tier ${maxTier}\nsteps/tier: ` + tiers.map((n, i) => `T${i + 1} ${(n / runs).toFixed(1)}`).join('  ');
+      const fmt = (k, r) => `${k.padEnd(6)} median ${r.medianSteps} steps (avg ${r.avgSteps.toFixed(0)}), survived ${r.survived}/${r.runs}, max tier ${r.maxTier}, avg score ${r.avgScore.toFixed(0)}`;
+      const a = Core.simulate('random', tuning, 60, 5000, 2000), b = Core.simulate('greedy', tuning, 60, 5000, 2000);
+      $('botOut').textContent = [fmt('random', a), fmt('greedy', b), '(greedy = takes any visible match, else sets one up in 2 moves; capped at 2000 steps)'].join('\n');
     }, 20);
   });
 
@@ -349,7 +355,8 @@
     $('debugText').textContent = [
       `seed ${session.seed}   step ${session.step}   hash ${session.hash()}`,
       `P ${session.P.toFixed(0)}   score ${session.score}   clears ${session.clears}`,
-      `tier ${tp.number}: cost ${tp.cost}, hints ${tp.minHints}-${tp.maxHints}, colours ${tp.K}`,
+      `tier ${tp.number}: cost ${tp.cost}, relief ${tp.relief}, hints ${tp.minHints}-${tp.maxHints}, colours ${tp.K}`,
+      `tide ${session.tideOn() ? session.tideLeft + '/' + session.tideEvery() + ' (pushes ' + session.pushes + ')' : 'off'}   clogs ${session.board.countClogs()}   economy ${tuning.economy.enabled ? 'on' : 'off'}`,
       `chain ${session.chain} (x${session.comboMult().toFixed(1)}), window left ${session.chainWindowLeft()}`,
       `hints ${moves.length}: ${moves.map(m => 'r' + m.r + (m.d > 0 ? '+' : '-') + '→w' + m.wedges.join('/')).join('  ') || '(none — 2-step only)'}`,
       `buffer ${buffer.length}   desyncs ${desyncs}   fps ${fps.toFixed(0)}`,

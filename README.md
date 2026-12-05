@@ -1,5 +1,20 @@
 # Orbit Rings — JavaScript prototype
 
+> **Branch `experiment/jelly-loss`.** This branch departs from the GDD; `main` keeps the original design.
+> - **Jellies:** each cell is a wobbling jelly that fills its whole ring segment. Chrome rims and spokes rotate with the ring. Shape icons stay on every jelly for colour-blind players.
+> - **Softer controls:** ring turns take 190 ms instead of 90, a notch needs a 9%-of-screen swipe instead of 7%, and lean is up to 14°. All of these are in `tuning.feel`, editable live in the debug panel.
+> - **Loss mechanics**, each toggleable in Settings → *Loss mechanics*:
+>   - **Start clogs:** 5 grey ✕ jellies are placed at run start. They never match and dissolve when a wedge next to them clears.
+>   - **Rising tide:** every 14/10/8/6/5 moves (by tier) the core pushes a new jelly into every wedge. Columns shift outward, the rim ejects its jellies (+1.5 pressure each), and the countdown pips inside the core show moves left.
+>   - **Escalating economy:** move cost +1 every 30 moves (cap 16), relief per match 30→16 across tiers, and from Tier 3 refills only guarantee a match within 2 moves.
+>   - Chain relief is now capped at 3 chain steps. Uncapped, a player matching every 1–2 moves gains relief without limit and can never lose.
+> - **Bot results** (`node tests/core.test.js`), where "greedy" means taking any visible match, else setting one up in 2 moves:
+>
+>   | Rules | random bot | greedy bot |
+>   |---|---|---|
+>   | GDD (all off) | dies ~56 moves | never loses (3000-move cap) |
+>   | all mechanics | dies ~36 moves | dies ~360 moves (median), reaches Tier 5 |
+
 A browser prototype of `../orbit_rings_gdd.md` (MVP scope). It has no dependencies and no build step: plain JS, Canvas 2D and WebAudio.
 
 ## Run

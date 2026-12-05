@@ -15,10 +15,10 @@
     success() { this._v([15, 50, 15, 50, 40]); },
   };
 
-  const KEY = 'orbitRings.proto.v1';
+  const KEY = 'orbitRings.proto.jelly.v1';
   const DEFAULTS = {
     best: 0, firstRunDone: false, gamesPlayed: 0, lastSeed: 0,
-    settings: { sound: true, haptics: true, boldShapes: false, idleHint: true, zen: false, multiStep: true, fifthColour: true },
+    settings: { sound: true, haptics: true, boldShapes: false, idleHint: true, zen: false, multiStep: true, fifthColour: true, clogs: true, tide: true, economy: true },
   };
   const Save = {
     data: null,
