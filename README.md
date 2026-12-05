@@ -1,6 +1,6 @@
 # Orbit Rings — JavaScript prototype
 
-A browser prototype of `../orbit_rings_gdd.md` (MVP scope). It has no dependencies and no build step: plain JS, Canvas 2D and WebAudio.
+A browser prototype of [`orbit_rings_gdd.md`](orbit_rings_gdd.md) (MVP scope). It has no dependencies and no build step: plain JS, Canvas 2D and WebAudio.
 
 ## Run
 - **Desktop:** open `index.html` in a browser. Double-clicking works because there are no ES modules.
