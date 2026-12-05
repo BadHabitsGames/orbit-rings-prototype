@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#07061A">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Orbit Rings — prototype</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <canvas id="game"></canvas>
+
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+      <button id="btnDebug" class="icon-btn hud-left" title="Debug (D)">DBG</button>
+      <div class="score-wrap">
+        <div id="score">0</div>
+        <div id="best">BEST 0</div>
+        <div id="tier">TIER 1</div>
+      </div>
+      <button id="btnPause" class="icon-btn hud-right" title="Pause (P)">❚❚</button>
+    </div>
+    <div id="toast"></div>
+
+    <!-- Start / attract -->
+    <section id="screenStart" class="screen start">
+      <button id="btnSettingsStart" class="icon-btn cog" title="Settings">⚙</button>
+      <div class="logo">ORBIT<span>RINGS</span></div>
+      <div class="start-bottom">
+        <div class="tap">Tap to play</div>
+        <div class="best-start">BEST <b id="startBest">0</b></div>
+        <div class="howto">Swipe along a ring to turn it one notch.<br>Line up one colour from the core to the rim.</div>
+      </div>
+    </section>
+
+    <!-- Pause -->
+    <section id="screenPause" class="screen panel hidden">
+      <div class="card">
+        <h2>PAUSED</h2>
+        <button id="btnResume" class="btn primary">Resume</button>
+        <button id="btnRestart" class="btn">Restart</button>
+        <button id="btnPauseSettings" class="btn">Settings</button>
+        <button id="btnHome" class="btn ghost">Home</button>
+      </div>
+    </section>
+
+    <!-- Game over -->
+    <section id="screenOver" class="screen panel hidden">
+      <div class="card">
+        <h2 class="overload">OVERLOAD</h2>
+        <div id="overScore">0</div>
+        <div id="overBest">BEST 0</div>
+        <div id="newBest">NEW BEST</div>
+        <div id="overSeed"></div>
+        <div class="over-buttons">
+          <button id="btnAgain" class="btn primary big">Play again</button>
+          <button id="btnOverHome" class="btn ghost">Home</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section id="screenSettings" class="screen panel hidden">
+      <div class="card">
+        <h2>SETTINGS</h2>
+        <div id="settingsList"></div>
+        <button id="btnSettingsBack" class="btn primary">Back</button>
+        <div class="version">Orbit Rings · JS prototype 0.1</div>
+      </div>
+    </section>
+
+    <!-- Debug overlay -->
+    <div id="debug" class="hidden">
+      <pre id="debugText"></pre>
+      <div class="dbg-buttons">
+        <button id="btnDbgHints">Show hints</button>
+        <button id="btnDbgOver">Force game over</button>
+        <button id="btnDbgReplay">Copy replay link</button>
+        <button id="btnDbgBot">Bot sim</button>
+        <button id="btnDbgClose">Close</button>
+      </div>
+      <pre id="botOut"></pre>
+      <details>
+        <summary>Tuning (JSON)</summary>
+        <textarea id="tuningJson" spellcheck="false"></textarea>
+        <div class="dbg-buttons">
+          <button id="btnDbgApply">Apply &amp; restart</button>
+          <button id="btnDbgReset">Reset defaults</button>
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <script src="js/core.js"></script>
+  <script src="js/swipe.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/platform.js"></script>
+  <script src="js/view.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
